@@ -5,6 +5,7 @@
 import argparse
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID
 
@@ -35,7 +36,14 @@ def _json_value(value):
     return value
 
 
-def predict(model, prepared: dict, settings: dict, device: str) -> tuple:
+def predict(
+    model,
+    prepared: dict,
+    settings: dict,
+    device: str,
+    *,
+    stage_callback: Callable[[str], None] | None = None,
+) -> tuple:
     """Seed text and diffusion sampling, then run the model on prepared inputs."""
     torch.manual_seed(settings["seed"])
     generator = torch.Generator(device=device).manual_seed(settings["seed"])
@@ -57,6 +65,7 @@ def predict(model, prepared: dict, settings: dict, device: str) -> tuple:
             max_generation_length=settings["max_generation_length"],
             diffusion_kwargs={**settings["diffusion_kwargs"], "generator": generator},
             return_extra=True,
+            stage_callback=stage_callback,
         )
     return xyz, rot, extra
 

@@ -344,9 +344,15 @@ def test_real_generation_and_expert_integration_on_cpu(monkeypatch, generation_l
         "ego_history_xyz": xyz,
         "ego_history_rot": torch.eye(3).expand(1, 1, 20, 3, 3),
     }
+    stages = []
     predicted, rotations, logprob = model.sample_trajectories_from_data(
-        data, num_traj_sets=2, num_traj_samples=2, max_generation_length=generation_limit
+        data,
+        num_traj_sets=2,
+        num_traj_samples=2,
+        max_generation_length=generation_limit,
+        stage_callback=stages.append,
     )
+    assert stages == ["input_encode", "prefill", "decode", "action", "postprocess"]
     assert predicted.shape == (1, 2, 2, 4, 3)
     assert rotations.shape == (1, 2, 2, 4, 3, 3)
     assert torch.isfinite(predicted).all()

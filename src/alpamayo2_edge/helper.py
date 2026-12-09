@@ -135,12 +135,15 @@ def _tokenize_messages(
     return tokenized_data
 
 
-def prepare_model_inputs(data: dict[str, Any], model_config: Any, tokenizer: Any) -> dict[str, Any]:
+def prepare_model_inputs(
+    data: dict[str, Any], model_config: Any, tokenizer: Any, *, processor: Any = None
+) -> dict[str, Any]:
     """Pack one raw sample for ``sample_trajectories_from_data``.
 
     Resizing occurs on uint8 before normalization, preserving the training path.
     The returned history tensors include batch and trajectory-group dimensions:
     ``[1, 1, 20, 3]`` for positions and ``[1, 1, 20, 3, 3]`` for rotations.
+    Repeated callers can reuse a checkpoint processor across samples.
     """
     canonical = _canonical_inputs(data, model_config)
     messages = build_conversation(
@@ -149,9 +152,9 @@ def prepare_model_inputs(data: dict[str, Any], model_config: Any, tokenizer: Any
         include_camera_ids=model_config.include_camera_ids,
         system_prompt=getattr(model_config, "system_prompt", None),
     )
-    tokenized_data = _tokenize_messages(
-        messages, get_processor(tokenizer, model_config), include_closed_thinking=True
-    )
+    if processor is None:
+        processor = get_processor(tokenizer, model_config)
+    tokenized_data = _tokenize_messages(messages, processor, include_closed_thinking=True)
     xyz, rot = canonical["ego_history_xyz"], canonical["ego_history_rot"]
     return {
         "tokenized_data": tokenized_data,

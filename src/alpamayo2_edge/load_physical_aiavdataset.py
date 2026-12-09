@@ -28,6 +28,12 @@ _CAMERAS = (
 )
 _FRONT_OFFSETS_US = np.array([-2_000_000, -1_000_000, -500_000, -100_000, 0], dtype=np.int64)
 _OTHER_OFFSETS_US = np.array([-1_000_000, -100_000, 0], dtype=np.int64)
+_DRIVING_CAMERA_OFFSETS_US = {
+    camera_id: _FRONT_OFFSETS_US if camera_id in (1, 6) else _OTHER_OFFSETS_US
+    for camera_id, _ in _CAMERAS
+}
+_DRIVING_HISTORY_OFFSETS_US = np.arange(-1_900_000, 1, 100_000, dtype=np.int64)
+_MIN_DRIVING_T0_US = max(int(-offsets[0]) for offsets in _DRIVING_CAMERA_OFFSETS_US.values())
 _VQA_OFFSETS_US = np.array([-300_000, -200_000, -100_000, 0], dtype=np.int64)
 
 
@@ -154,7 +160,7 @@ def load_physical_aiavdataset(
         raise ValueError("nav_text must be an explicit nonempty navigation instruction")
     if isinstance(t0_us, bool) or not isinstance(t0_us, Integral):
         raise TypeError("t0_us must be an integer number of clip-relative microseconds")
-    if not 2_000_000 <= t0_us <= np.iinfo(np.int64).max:
+    if not _MIN_DRIVING_T0_US <= t0_us <= np.iinfo(np.int64).max:
         raise ValueError("t0_us must fit int64 and allow the full two-second camera history")
     t0_us = int(t0_us)
     avdi = _dataset_interface(avdi)
@@ -162,7 +168,7 @@ def load_physical_aiavdataset(
     egomotion = avdi.get_clip_feature(
         clip_id, avdi.features.LABELS.EGOMOTION, maybe_stream=maybe_stream
     )
-    history_timestamps = t0_us + np.arange(-1_900_000, 1, 100_000, dtype=np.int64)
+    history_timestamps = t0_us + _DRIVING_HISTORY_OFFSETS_US
     _check_time_bounds(history_timestamps, egomotion.time_range, "egomotion")
     history = egomotion(history_timestamps)
     world_xyz = np.asarray(history.pose.translation)
@@ -184,10 +190,7 @@ def load_physical_aiavdataset(
         t0_us,
         avdi=avdi,
         maybe_stream=maybe_stream,
-        offsets_by_camera={
-            camera_id: _FRONT_OFFSETS_US if camera_id in (1, 6) else _OTHER_OFFSETS_US
-            for camera_id, _ in _CAMERAS
-        },
+        offsets_by_camera=_DRIVING_CAMERA_OFFSETS_US,
     )
 
     data = {

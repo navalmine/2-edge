@@ -4,6 +4,7 @@
 """Standalone inference for the trained Alpamayo 2 Edge checkpoint."""
 
 import copy
+from collections.abc import Callable
 from typing import Any
 
 import hydra.utils as hyu
@@ -117,9 +118,13 @@ class Alpamayo2Edge(PreTrainedModel):
         tokenized_data: dict[str, Any],
         generation_config: GenerationConfig,
         n_samples_total: int,
+        *,
+        stage_callback: Callable[[str], None] | None = None,
         **generate_kwargs: Any,
     ) -> GenerateDecoderOnlyOutput:
         """Prefill each prompt once and sample independent CoTs from its cache."""
+        if stage_callback is not None:
+            stage_callback("prefill")
         generation_config.num_return_sequences = 1
         generation_config.output_logits = False
         input_ids = tokenized_data["input_ids"]
@@ -150,6 +155,8 @@ class Alpamayo2Edge(PreTrainedModel):
             raise RuntimeError("The VLM did not produce multimodal rotary position offsets.")
         rope_deltas = rope_deltas.repeat_interleave(n_samples_total, dim=0)
         self.vlm.model.rope_deltas = rope_deltas
+        if stage_callback is not None:
+            stage_callback("decode")
         outputs = self.vlm.generate(
             input_ids=input_ids.repeat_interleave(n_samples_total, dim=0),
             attention_mask=prompt_mask.repeat_interleave(n_samples_total, dim=0),
@@ -211,6 +218,8 @@ class Alpamayo2Edge(PreTrainedModel):
         max_generation_length: int | None = None,
         diffusion_kwargs: dict[str, Any] | None = None,
         return_extra: bool = False,
+        *,
+        stage_callback: Callable[[str], None] | None = None,
     ) -> tuple:
         """Return XYZ, rotations and placeholder log probabilities.
 
@@ -218,6 +227,7 @@ class Alpamayo2Edge(PreTrainedModel):
         Each candidate has an independent CoT. Decoded text uses the same first
         three dimensions; generated token IDs flatten those dimensions.
         A missing ``<|traj_future_start|>`` raises before running the expert.
+        ``stage_callback`` marks the start of each inference stage for profiling.
         """
         if not self.config.enable_expert:
             raise ValueError("Alpamayo2Edge trajectory inference requires an expert checkpoint.")
@@ -229,6 +239,8 @@ class Alpamayo2Edge(PreTrainedModel):
                 raise ValueError(f"{name} must be a positive integer.")
         if max_generation_length is not None and max_generation_length < 1:
             raise ValueError("max_generation_length must be positive.")
+        if stage_callback is not None:
+            stage_callback("input_encode")
         tokenized_data = dict(data["tokenized_data"])
         traj_data = {key: data[key] for key in ("ego_history_xyz", "ego_history_rot")}
         input_ids = fuse_traj_tokens(
@@ -289,6 +301,7 @@ class Alpamayo2Edge(PreTrainedModel):
             n_samples_total=n_samples_total,
             logits_processor=processors,
             stopping_criteria=StoppingCriteriaList([StopAfterEOS(anchor)]),
+            stage_callback=stage_callback,
         )
         sequences = vlm_outputs.sequences
         # Search only the generated continuation, never an example in the prompt.
@@ -333,6 +346,8 @@ class Alpamayo2Edge(PreTrainedModel):
         sequences[:, prompt_length:] = replace_padding_after_eos(
             sequences[:, prompt_length:], anchor, self.tokenizer.pad_token_id
         )
+        if stage_callback is not None:
+            stage_callback("action")
         action_dims = self.expert.action_space.get_action_space_dims()
         position_ids, attention_mask = build_expert_pos_ids_and_attn_mask(
             offset=offsets,
@@ -365,6 +380,8 @@ class Alpamayo2Edge(PreTrainedModel):
         pred_xyz = pred_xyz.reshape(*shape, *pred_xyz.shape[1:])
         pred_rot = pred_rot.reshape(*shape, *pred_rot.shape[1:])
         logprob = torch.zeros_like(pred_xyz[..., 0])
+        if stage_callback is not None:
+            stage_callback("postprocess")
         if not return_extra:
             return pred_xyz, pred_rot, logprob
         decoded = extract_text_tokens(self.tokenizer, sequences)

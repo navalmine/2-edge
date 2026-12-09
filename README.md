@@ -28,6 +28,7 @@ generates driving reasoning and 64 future poses at 0.1-second intervals.
 - [Prerequisites](#prerequisites)
 - [Setup](#setup)
 - [Run a PhysicalAI-AV navigation example](#run-a-physicalai-av-navigation-example)
+- [Continuous inference on a local PhysicalAI-AV chunk](docs/continuous-inference.md)
 - [Notebook inference](#notebook-inference)
   - [Freeform VQA](#freeform-vqa)
 - [Download the model for local use](#download-the-model-for-local-use)

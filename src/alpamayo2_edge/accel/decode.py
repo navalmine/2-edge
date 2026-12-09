@@ -627,6 +627,8 @@ class DecodeAccelerator:
         tokenized_data: dict[str, Any],
         generation_config,
         n_samples_total: int,
+        *,
+        stage_callback: Callable[[str], None] | None = None,
         **generate_kwargs: Any,
     ):
         """``Alpamayo2Edge._generate_with_shared_prefill`` over a ``FlashKVCache``."""
@@ -636,8 +638,14 @@ class DecodeAccelerator:
         if reason is not None:
             self.stats.fallback(reason)
             return self.original_generate(
-                tokenized_data, generation_config, n_samples_total, **generate_kwargs
+                tokenized_data,
+                generation_config,
+                n_samples_total,
+                stage_callback=stage_callback,
+                **generate_kwargs,
             )
+        if stage_callback is not None:
+            stage_callback("prefill")
         generation_config.num_return_sequences = 1
         generation_config.output_logits = False
         input_ids = tokenized_data["input_ids"]
@@ -649,6 +657,8 @@ class DecodeAccelerator:
             self._eager_prefill(tokenized_data, cache, n_samples_total)
         rope_deltas = self.vlm.model.rope_deltas.repeat_interleave(n_samples_total, dim=0)
         self.vlm.model.rope_deltas = rope_deltas
+        if stage_callback is not None:
+            stage_callback("decode")
         outputs = self.vlm.generate(
             input_ids=input_ids.repeat_interleave(n_samples_total, dim=0),
             attention_mask=prompt_mask.repeat_interleave(n_samples_total, dim=0),
