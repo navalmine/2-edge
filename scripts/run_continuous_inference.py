@@ -18,7 +18,7 @@ from safetensors.torch import save_file
 
 from alpamayo2_edge.checkpoint import load_model
 from alpamayo2_edge.helper import get_processor, prepare_model_inputs, to_device
-from alpamayo2_edge.inference import predict, validate_predictions
+from alpamayo2_edge.inference import _json_value, predict, validate_predictions
 from alpamayo2_edge.load_physical_aiavdataset import (
     _CAMERAS,
     _DRIVING_CAMERA_OFFSETS_US,
@@ -343,7 +343,7 @@ def replay(args, device):
             local_files_only=args.local_files_only,
         )
         processor = get_processor(model.tokenizer, model.config)
-        report["loading_info"] = loading_info
+        report["loading_info"] = _json_value(loading_info)
         timer = FrameTimer(device)
         vision = model.vlm.model.visual
         with ExitStack() as cleanup:
