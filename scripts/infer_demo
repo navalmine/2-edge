@@ -1,0 +1,5 @@
+CUDA_VISIBLE_DEVICES=0 python -m alpamayo2_edge.inference \
+     --model-id /data_6/ph/model/Alpamayo2-Edge \
+     --local-files-only \
+     --manifest examples/nav_samples.json \
+     --output outputs/physicalai-nav
